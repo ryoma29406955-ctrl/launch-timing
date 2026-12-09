@@ -92,7 +92,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); out
 .row svg { display: block; flex: 0 0 auto; }
 .axis { position: sticky; top: 0; z-index: 4; background: var(--panel); border-bottom: 1px solid var(--rule); }
 .axis .lab { z-index: 5; font-size: 12px; color: var(--ink-3); }
-.grp { background: var(--band); font-family: var(--font-display); font-size: 14px; padding: 7px 12px; border-bottom: 1px solid var(--rule); }
+.grp { flex: 0 0 auto; box-sizing: border-box; background: var(--band); font-family: var(--font-display); font-size: 14px; padding: 7px 12px; border-bottom: 1px solid var(--rule); }
 .grp .gin { position: sticky; left: 12px; display: inline-block; }
 .grp small { font-family: var(--font-body); font-weight: 400; color: var(--ink-3); margin-left: 8px; font-size: 12px; }
 .grp-row { background: var(--band); }
@@ -113,6 +113,8 @@ svg text { font-family: var(--font-body); }
 .act li span { color: var(--ink-3); font-size: 11.5px; }
 
 /* 表 */
+.dues { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.due { font-size: 10.5px; line-height: 1.5; padding: 0 6px; border-radius: 4px; color: #fff; background: var(--c); font-weight: 700; }
 .hint { margin: 0 0 6px; font-size: 12px; color: var(--ink-3); }
 .tablewrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; }
 table { border-collapse: collapse; font-size: 12.5px; min-width: 1100px; width: 100%; font-variant-numeric: tabular-nums; }
@@ -178,7 +180,7 @@ td.memo { min-width: 260px; color: var(--ink-2); }
     <button type="button" role="tab" id="t-table" aria-selected="false" data-view="table">表</button>
   </div>
 
-  <section id="v-map" aria-labelledby="t-map"><p class="hint">横にスクロールすると、前の秋（2026年8月〜）と次の秋（2027年11月まで）も続けて見られます。</p><div class="chart" id="chart"></div></section>
+  <section id="v-map" aria-labelledby="t-map"><p class="hint">今日を左の端にして表示しています。今日より前は薄くしています。左へスクロールすると前の秋（2026年8月〜）、右へスクロールすると次の秋（2027年11月まで）も見られます。名前の下の札は、今日から4週以内にやること。</p><div class="chart" id="chart"></div></section>
   <section id="v-agenda" aria-labelledby="t-agenda" hidden><div class="agenda" id="agenda"></div></section>
   <section id="v-table" aria-labelledby="t-table" hidden><div class="tablewrap" id="table"></div></section>
 
@@ -215,6 +217,12 @@ td.memo { min-width: 260px; color: var(--ink-2); }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function pct(v) { return Math.round(v * 100) + "%"; }
 
+  function rel(s, e) {   // s〜e（e は含まない）を今日から見た言い方
+    if (e <= TODAY) return { k: "past", t: "もう過ぎた" };
+    if (s <= TODAY) return { k: "now", t: "今（" + md(e - DAY) + "まで・あと" + Math.round((e - TODAY) / DAY) + "日）" };
+    var w = Math.round((s - TODAY) / DAY / 7);
+    return { k: w <= 4 ? "soon" : "later", t: (w <= 0 ? "もうすぐ" : "あと" + w + "週") + "（" + md(s) + "から）" };
+  }
   var GENERIC = { "シャツ/ブラウス": 1, "Tシャツ/カットソー": 1, "ワンピース": 1 };
   var GROUPS = ["トップス", "ワンピース・オールインワン", "アウター・セットアップ", "パンツ", "スカート", "靴"];
 
@@ -239,6 +247,9 @@ td.memo { min-width: 260px; color: var(--ink-2); }
     } else { m.key = U(2027, 9, 30); }
     m.how = it.type === "rise" ? "季節の波の50%" : it.type === "flat" ? (m.R ? "投入カレンダー（通年に近い）" : "なし（通年に近い）") : "冬の続き";
     if (it.type === "flat" && !m.R) { m.hfTxt = "いつでも"; }
+    // 今日から見て（あと何週・今・もう過ぎた）
+    if (m.newS) m.newRel = rel(m.newS, m.newE);
+    if (m.hfS) m.hfRel = rel(m.hfS, m.hfE);
     return m;
   });
 
@@ -383,6 +394,7 @@ td.memo { min-width: 260px; color: var(--ink-2); }
       s += '<line x1="' + rx.toFixed(1) + '" x2="' + rx.toFixed(1) + '" y1="3" y2="' + (H - 2) + '" stroke="var(--ink)" stroke-width="2"/>';
       s += '<path d="M' + rx.toFixed(1) + " 3 l7 3.5 -7 3.5z\" fill=\"var(--ink)\"/>";
     }
+    s += '<rect x="0" y="0" width="' + Math.max(0, x(TODAY)).toFixed(1) + '" height="' + H + '" fill="var(--panel)" opacity="0.55" pointer-events="none"/>';
     return s + "</svg>";
   }
 
@@ -391,7 +403,11 @@ td.memo { min-width: 260px; color: var(--ink-2); }
     if (m.type === "rise") sub = "立ち上がり " + jun(m.R) + " ・ 山 " + jun(m.peak);
     else if (m.type === "flat") sub = '<span class="tag">通年に近い</span>' + (m.R ? "カレンダー " + jun(m.R) : "");
     else sub = '<span class="tag">冬の続き</span>' + (m.peak ? "春夏の山 " + jun(m.peak) : "");
-    return '<div class="lab"><div class="nm">' + esc(m.disp) + '</div><div class="sub">' + sub + "</div></div>";
+    var due = "";
+    [["新作", m.newRel, "var(--new)"], ["品振", m.hfRel, "var(--hf)"]].forEach(function (a) {
+      if (a[1] && (a[1].k === "now" || a[1].k === "soon")) due += '<span class="due" style="--c:' + a[2] + '">' + (a[1].k === "now" ? "今：" + a[0] : a[0] + " " + a[1].t.replace(/（.*/, "")) + "</span>";
+    });
+    return '<div class="lab"><div class="nm">' + esc(m.disp) + '</div><div class="sub">' + sub + "</div>" + (due ? '<div class="dues">' + due + "</div>" : "") + "</div>";
   }
 
   function renderMap(xs) {
@@ -411,7 +427,7 @@ td.memo { min-width: 260px; color: var(--ink-2); }
     });
     chart.innerHTML = html;
     // はじめは今日の少し前（11月）から見せる。2回目からはスクロールの位置を保つ
-    chart.scrollLeft = keep != null ? keep : Math.max(0, x(U(2026, 11, 1)));
+    chart.scrollLeft = keep != null ? keep : Math.max(0, x(TODAY) - 60);   // はじめは今日を左の端近くに
     chart.dataset.init = "1";
   }
 
@@ -424,8 +440,8 @@ td.memo { min-width: 260px; color: var(--ink-2); }
       if (p) h += '<div class="wk">' + jun(p[0]) + "（" + md(p[0]) + "週）の需要：" + (p[1] >= 2 ? "春夏の山の" + p[1].toFixed(1) + "倍" : "春夏の山の" + pct(p[1])) + "</div>";
     }
     h += "<dl>";
-    if (m.newTxt) h += '<dt><i class="k" style="background:var(--new)"></i>新作</dt><dd>' + m.newTxt + "</dd>";
-    if (m.hfTxt) h += '<dt><i class="k" style="background:var(--hf)"></i>品振</dt><dd>' + m.hfTxt + "</dd>";
+    if (m.newTxt) h += '<dt><i class="k" style="background:var(--new)"></i>新作</dt><dd>' + m.newTxt + (m.newRel ? "・" + m.newRel.t : "") + "</dd>";
+    if (m.hfTxt) h += '<dt><i class="k" style="background:var(--hf)"></i>品振</dt><dd>' + m.hfTxt + (m.hfRel ? "・" + m.hfRel.t : "") + "</dd>";
     if (m.adTxt) h += "<dt>広告</dt><dd>" + m.adTxt + "</dd>";
     if (m.type === "rise") {
       h += "<dt>立ち上がり</dt><dd>" + jun(m.R) + "（" + md(m.R) + "週）</dd><dt>山</dt><dd>" + jun(m.peak) + "</dd>";
@@ -495,7 +511,7 @@ td.memo { min-width: 260px; color: var(--ink-2); }
     var cols = ["種類", "カテゴリ", "新作を出す", "品振", "広告", "立ち上がり", "山", "山の半分以上", "春夏の売れ", "決め方", "メモ", "波の出どころ", "投入カレンダー"];
     var h = "<table><thead><tr>" + cols.map(function (c) { return "<th>" + c + "</th>"; }).join("") + "</tr></thead><tbody>";
     xs.forEach(function (m) {
-      h += "<tr><td>" + esc(m.group) + "</td><td><b>" + esc(m.disp) + "</b></td><td>" + esc(m.newTxt || "") + "</td><td>" + esc(m.hfTxt || "") + "</td><td>" + esc(m.adTxt || "") + "</td><td>" +
+      h += "<tr><td>" + esc(m.group) + "</td><td><b>" + esc(m.disp) + "</b></td><td>" + esc((m.newTxt || "") + (m.newRel ? "・" + m.newRel.t : "")) + "</td><td>" + esc((m.hfTxt || "") + (m.hfRel ? "・" + m.hfRel.t : "")) + "</td><td>" + esc(m.adTxt || "") + "</td><td>" +
         (m.type === "rise" ? jun(m.R) + "（" + md(m.R) + "週）" : m.type === "flat" ? "なし（通年に近い）" : "なし（冬の続き）") + "</td><td>" + (m.peak ? jun(m.peak) : "") + "</td><td>" +
         (m.type === "rise" ? jun(m.R) + "〜" + jun(m.end) : m.type === "flat" ? "通年" : "1月〜") + "</td><td>" + (m.ss != null ? pct(m.ss) : "") + "</td><td>" + esc(m.how) + '</td><td class="memo">' +
         esc(m.memo) + "</td><td>" + esc(m.src) + "</td><td>" + esc(m.cal) + "</td></tr>";
